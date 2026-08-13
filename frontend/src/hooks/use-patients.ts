@@ -14,12 +14,14 @@ import type { ListPatientsQuery } from "@/types/patient";
 import type { UpdatePatientInput } from "@/validators/patient";
 
 /**
- * A patient change moves the doctor's `patientCount` and the dashboard totals,
- * so those branches go stale too.
+ * A patient change moves the doctor's `patientCount` and its nested patient
+ * list — both under the `detail` prefix — and the dashboard aggregates. The
+ * doctor *lists* show no patient data, so they are deliberately left alone;
+ * invalidating them would refetch the roster for nothing.
  */
 const invalidatePatientBranches = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.all });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.details() });
   void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 };
 

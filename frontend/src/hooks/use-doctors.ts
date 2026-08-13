@@ -16,11 +16,25 @@ import type { CreateDoctorInput, UpdateDoctorInput } from "@/validators/doctor";
 import type { CreatePatientInput } from "@/validators/patient";
 
 /**
- * A doctor's roster changes what the patient list and the dashboard show, so
- * those branches are invalidated alongside the doctor branch.
+ * Invalidation is scoped to what each mutation can actually change. Blanket
+ * invalidation of every branch is a refetch of lists that did not move — the
+ * doctor rows carry no patient data, so a patient write must not drag them
+ * back over the wire.
  */
-const invalidateDoctorBranches = (queryClient: QueryClient) => {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.all });
+
+/** The doctor rows themselves changed. */
+const invalidateDoctorLists = (queryClient: QueryClient) => {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.lists() });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+};
+
+/**
+ * A patient moved under a doctor. That changes the doctor's `patientCount`
+ * and its nested patient list — both under the `detail` prefix — plus every
+ * patient list and the dashboard aggregates. The doctor *lists* are untouched.
+ */
+const invalidateDoctorPatients = (queryClient: QueryClient) => {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.details() });
   void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all });
   void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 };
@@ -63,7 +77,8 @@ export function useCreateDoctor() {
 
   return useMutation({
     mutationFn: (input: CreateDoctorInput) => doctorService.createDoctor(input),
-    onSuccess: () => invalidateDoctorBranches(queryClient),
+    // A brand-new doctor has no patients, so no patient list can be affected.
+    onSuccess: () => invalidateDoctorLists(queryClient),
   });
 }
 
@@ -73,7 +88,12 @@ export function useUpdateDoctor() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateDoctorInput }) =>
       doctorService.updateDoctor(id, input),
-    onSuccess: () => invalidateDoctorBranches(queryClient),
+    onSuccess: (_data, { id }) => {
+      invalidateDoctorLists(queryClient);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.doctors.detail(id) });
+      // Patient rows carry the doctor's name, so a rename shows there too.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.patients.all });
+    },
   });
 }
 
@@ -85,7 +105,9 @@ export function useDeleteDoctor() {
     mutationFn: (id: string) => doctorService.deleteDoctor(id),
     onSuccess: (_data, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.doctors.detail(id) });
-      invalidateDoctorBranches(queryClient);
+      // The backend refuses the delete while patients are assigned, so no
+      // patient list can be referencing this doctor.
+      invalidateDoctorLists(queryClient);
     },
   });
 }
@@ -97,7 +119,7 @@ export function useAddDoctorPatient() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: CreatePatientInput }) =>
       doctorService.addDoctorPatient(id, input),
-    onSuccess: () => invalidateDoctorBranches(queryClient),
+    onSuccess: () => invalidateDoctorPatients(queryClient),
   });
 }
 
@@ -110,7 +132,7 @@ export function useRemoveDoctorPatient() {
       doctorService.removeDoctorPatient(id, patientId),
     onSuccess: (_data, { patientId }) => {
       queryClient.removeQueries({ queryKey: queryKeys.patients.detail(patientId) });
-      invalidateDoctorBranches(queryClient);
+      invalidateDoctorPatients(queryClient);
     },
   });
 }

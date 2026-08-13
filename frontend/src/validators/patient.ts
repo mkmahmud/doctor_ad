@@ -49,3 +49,46 @@ export const updatePatientSchema = createPatientSchema
 
 export type CreatePatientInput = z.infer<typeof createPatientSchema>;
 export type UpdatePatientInput = z.infer<typeof updatePatientSchema>;
+
+/**
+ * The same rules, expressed over what a form actually holds: strings.
+ *
+ * `createPatientSchema` coerces, which is right for the wire but leaves the
+ * *input* type as `unknown` for the coerced fields — unusable as form values.
+ * This one takes strings, validates them, and transforms to the API shape, so
+ * `z.input` is the form type and `z.output` is the request body.
+ */
+export const createPatientFormSchema = z
+  .object({
+    name,
+    age: z
+      .string()
+      .trim()
+      .min(1, "Age is required")
+      .regex(/^\d{1,3}$/, "Age must be a whole number")
+      .transform(Number)
+      .refine((value) => value <= 120, "Age must be 120 or below"),
+    gender: z.enum(PATIENT_GENDERS, {
+      errorMap: () => ({ message: "Select a gender" }),
+    }),
+    phone,
+    condition,
+    // Optional fields arrive as "" from an untouched input; both are dropped
+    // rather than sent, since the API rejects an empty string.
+    email: z.union([z.literal(""), email]),
+    dateOfBirth: z
+      .string()
+      .refine(
+        (value) => value === "" || new Date(value).getTime() <= Date.now(),
+        "Date of birth cannot be in the future",
+      ),
+  })
+  .transform(
+    (values): CreatePatientInput => ({
+      ...values,
+      email: values.email === "" ? undefined : values.email,
+      dateOfBirth: values.dateOfBirth === "" ? undefined : new Date(values.dateOfBirth),
+    }),
+  );
+
+export type CreatePatientFormValues = z.input<typeof createPatientFormSchema>;
