@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DataPagination } from "@/components/ui/data-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { FiltersCard } from "@/components/ui/filters-card";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { useListFilters } from "@/hooks/use-list-filters";
 import { useDoctors } from "@/hooks/use-doctors";
@@ -27,6 +28,17 @@ import type { Doctor, ListDoctorsQuery } from "@/types/doctor";
 
 /** Empty strings would change the cache key without changing the request. */
 const orUndefined = (value: string) => (value === "" ? undefined : value);
+
+/**
+ * Feeds the specialization dropdown. It is a separate, capped request rather
+ * than a slice of the current page: the options must not change as the table
+ * is filtered or paged.
+ */
+const SPECIALIZATION_OPTIONS_QUERY = {
+  limit: 100,
+  sortBy: "specialization",
+  sortOrder: "asc",
+} as const;
 
 export function DoctorsView() {
   const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
@@ -50,6 +62,14 @@ export function DoctorsView() {
   );
 
   const { data, isPending, isError, error, refetch, isPlaceholderData } = useDoctors(query);
+  const rosterQuery = useDoctors(SPECIALIZATION_OPTIONS_QUERY);
+
+  // The roster arrives sorted by specialization, so a pass for uniqueness is
+  // all the option list needs.
+  const specializations = useMemo(
+    () => [...new Set((rosterQuery.data?.items ?? []).map((doctor) => doctor.specialization))],
+    [rosterQuery.data],
+  );
 
   const handleRetry = useCallback(() => void refetch(), [refetch]);
   const filtersActive = hasActiveFilters(filters);
@@ -104,7 +124,11 @@ export function DoctorsView() {
 
     return (
       <div className="space-y-4">
-        <DoctorsTable doctors={data.items} onViewPatients={setSelectedDoctor} />
+        <DoctorsTable
+          doctors={data.items}
+          total={data.meta.total}
+          onViewPatients={setSelectedDoctor}
+        />
         <DataPagination
           page={data.meta.page}
           totalPages={data.meta.totalPages}
@@ -125,7 +149,16 @@ export function DoctorsView() {
         actions={<AddDoctorDialog />}
       />
 
-      <DoctorsFilters filters={filters} onChange={setFilters} onReset={reset} />
+      {/* Same card component as the patients screen, so the two toolbars are
+          the same surface rather than two that have to be kept in step. */}
+      <FiltersCard>
+        <DoctorsFilters
+          filters={filters}
+          specializations={specializations}
+          onChange={setFilters}
+          onReset={reset}
+        />
+      </FiltersCard>
 
       <Card>
         {/* The previous page stays on screen while the next one loads, so

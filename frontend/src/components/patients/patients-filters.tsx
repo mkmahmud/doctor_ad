@@ -39,8 +39,12 @@ export const hasActivePatientFilters = (filters: PatientFilterState): boolean =>
 
 interface Props {
   filters: PatientFilterState;
+  /**
+   * The roster, for the doctor picker. Empty until it loads; the control is
+   * never disabled while it does, since a disabled field paints its own
+   * background and would break the row.
+   */
   doctors: Doctor[];
-  doctorsLoading: boolean;
   onChange: (patch: Partial<PatientFilterState>) => void;
   onReset: () => void;
 }
@@ -52,7 +56,6 @@ interface Props {
 export const PatientsFilters = memo(function PatientsFilters({
   filters,
   doctors,
-  doctorsLoading,
   onChange,
   onReset,
 }: Props) {
@@ -81,10 +84,9 @@ export const PatientsFilters = memo(function PatientsFilters({
             onValueChange={(value) =>
               onChange({ doctorId: value === ALL_DOCTORS ? "" : value })
             }
-            disabled={doctorsLoading}
           >
-            <SelectTrigger id="patient-doctor" className="w-full">
-              <SelectValue placeholder={doctorsLoading ? "Loading…" : "All doctors"} />
+            <SelectTrigger id="patient-doctor">
+              <SelectValue placeholder="All doctors" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL_DOCTORS}>All doctors</SelectItem>
@@ -133,7 +135,8 @@ export const PatientsFilters = memo(function PatientsFilters({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          Search matches patient names by whole word. The condition filter matches exactly.
+          Search matches any part of a patient name as you type. The condition filter
+          matches exactly.
         </p>
 
         {hasActivePatientFilters(filters) ? (

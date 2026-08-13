@@ -2,16 +2,22 @@ import type { FilterQuery } from 'mongoose';
 
 import { Doctor, type IDoctor } from '../models/doctor.model';
 import { Patient, type IPatient } from '../models/patient.model';
+import { PATIENT_SEARCH_FIELDS } from './patient.service';
 import { ApiError } from '../utils/ApiError';
-import { buildDateRange, buildPagination, buildSort } from '../utils/query';
+import { buildDateRange, buildPagination, buildSearchFilter, buildSort } from '../utils/query';
 import type { PaginatedResult } from '../types/common';
 import type { CreateDoctorInput, ListDoctorsQuery, UpdateDoctorInput } from '../validators/doctor.validator';
 import type { CreatePatientInput, DoctorPatientsQuery } from '../validators/patient.validator';
 
+/** `?search=` matches part of a name or specialization, as it is typed. */
+const DOCTOR_SEARCH_FIELDS = ['name', 'specialization'] as const;
+
 const buildDoctorFilter = (query: ListDoctorsQuery): FilterQuery<IDoctor> => {
   const filter: FilterQuery<IDoctor> = {};
 
-  if (query.search) filter.$text = { $search: query.search };
+  const search = buildSearchFilter(query.search, DOCTOR_SEARCH_FIELDS);
+  if (search) Object.assign(filter, search);
+
   if (query.specialization) filter.specialization = query.specialization;
   if (query.hospital) filter.hospital = query.hospital;
 
@@ -120,7 +126,9 @@ export const listDoctorPatients = async (
 
   const filter: FilterQuery<IPatient> = { doctorId };
 
-  if (query.search) filter.$text = { $search: query.search };
+  const search = buildSearchFilter(query.search, PATIENT_SEARCH_FIELDS);
+  if (search) Object.assign(filter, search);
+
   if (query.condition) filter.condition = query.condition;
 
   const createdAt = buildDateRange(query.from, query.to);

@@ -6,6 +6,10 @@ import { ChartCard, ChartCardSkeleton } from "@/components/dashboard/chart-card"
 import { KpiCards, KpiCardsSkeleton } from "@/components/dashboard/kpi-cards";
 import { PatientsOverTimeChart } from "@/components/dashboard/patients-over-time-chart";
 import { PatientsPerDoctorChart } from "@/components/dashboard/patients-per-doctor-chart";
+import {
+  PatientsPerDoctorTable,
+  PatientsPerDoctorTableSkeleton,
+} from "@/components/dashboard/patients-per-doctor-table";
 import { RangeFilter } from "@/components/dashboard/range-filter";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/ui/error-state";
@@ -49,9 +53,12 @@ export function DashboardView() {
         {header}
         <KpiCardsSkeleton />
         <div className={GRID}>
-          <ChartCardSkeleton height={280} />
-          <ChartCardSkeleton height={280} />
+          <ChartCardSkeleton className="xl:col-span-3" height={280} />
+          <ChartCardSkeleton className="xl:col-span-2" height={280} />
         </div>
+        <ChartCardSkeleton>
+          <PatientsPerDoctorTableSkeleton />
+        </ChartCardSkeleton>
       </>
     );
   }
@@ -106,6 +113,17 @@ export function DashboardView() {
             <PatientsPerDoctorChart rows={data.patientsPerDoctor} />
           </ChartCard>
         </div>
+
+        {/* The same figures as the bars above, read exactly: the chart gives
+            the shape, the table gives the numbers, the share and a total. */}
+        {data.patientsPerDoctor.length > 0 ? (
+          <ChartCard
+            title="Patients per doctor — detail"
+            description="Exact counts, each doctor's share of the assigned patients, and the total."
+          >
+            <PatientsPerDoctorTable rows={data.patientsPerDoctor} />
+          </ChartCard>
+        ) : null}
       </div>
     </>
   );

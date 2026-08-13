@@ -23,16 +23,28 @@ export function ChartCard({ title, description, children, className }: ChartCard
   );
 }
 
-/** Mirrors a chart card's header so the layout does not jump when data lands. */
-export function ChartCardSkeleton({ height = 300 }: { height?: number }) {
+/**
+ * Mirrors a chart card's header so the layout does not jump when data lands.
+ * Pass `children` to stand in for something with more structure than a plot —
+ * a table, say — instead of the default block.
+ */
+export function ChartCardSkeleton({
+  height = 300,
+  className,
+  children,
+}: {
+  height?: number;
+  className?: string;
+  children?: ReactNode;
+}) {
   return (
-    <Card className="gap-4">
+    <Card className={cn("gap-4", className)}>
       <CardHeader className="space-y-2">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-3 w-56" />
       </CardHeader>
       <CardContent>
-        <Skeleton className="w-full" style={{ height }} />
+        {children ?? <Skeleton className="w-full" style={{ height }} />}
       </CardContent>
     </Card>
   );
@@ -51,7 +63,7 @@ export function ChartTooltipCard({
   rows: { name: string; value: string }[];
 }) {
   return (
-    <div className="rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md">
+    <div className="rounded border bg-popover px-3 py-2 text-popover-foreground shadow-md">
       <p className="mb-1 text-xs text-muted-foreground">{label}</p>
       {rows.map((row) => (
         <p key={row.name} className="flex items-center gap-2 text-sm">

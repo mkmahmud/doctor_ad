@@ -61,13 +61,12 @@ const doctorSchema = new Schema<IDoctor, DoctorModel>(
   
  * ------------------------------------------------------------------------- */
 
-// `?search=` across name and specialization. MongoDB permits only one text
-// index per collection, hence one compound text index rather than two.
-doctorSchema.index(
-  { name: 'text', specialization: 'text' },
-  { name: 'doctor_search_text', weights: { name: 3, specialization: 1 } },
-);
-
+// No text index: `?search=` is a type-ahead substring match (see
+// utils/query.ts), which a text index cannot serve — it tokenises into whole
+// words. Keeping one would only tax every write.
+//
+// An existing database still holds the old index until it is dropped by hand:
+//   db.doctors.dropIndex('doctor_search_text')
 
 doctorSchema.index({ hospital: 1, createdAt: -1, _id: -1 }); // hospital filter, newest first
 doctorSchema.index({ specialization: 1, createdAt: -1, _id: -1 }); // specialization filter

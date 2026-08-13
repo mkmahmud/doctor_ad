@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -120,15 +120,14 @@ export function AddPatientDialog({ doctorId, doctorName }: Props) {
           >
             Cancel
           </Button>
-          <Button type="submit" form="add-patient" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <>
-                <Loader className="animate-spin" />
-                Adding…
-              </>
-            ) : (
-              "Add patient"
-            )}
+          {/* Pending state is the button pulsing, not a spinner inside it. */}
+          <Button
+            type="submit"
+            form="add-patient"
+            disabled={isSubmitting}
+            className={isSubmitting ? "animate-pulse" : undefined}
+          >
+            {isSubmitting ? "Adding…" : "Add patient"}
           </Button>
         </DialogFooter>
       </DialogContent>

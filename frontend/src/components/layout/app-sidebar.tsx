@@ -43,11 +43,11 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip={APP_NAME}>
               <Link href="/dashboard" onClick={handleNavigate}>
-                <span className="flex aspect-square size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                  <Stethoscope className="size-4" />
+                <span className="flex aspect-square size-10 items-center justify-center rounded bg-primary text-primary-foreground">
+                  <Stethoscope className="size-5" />
                 </span>
                 <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-semibold">{APP_NAME}</span>
+                  <span className="truncate text-base font-semibold">{APP_NAME}</span>
                   <span className="truncate text-xs text-muted-foreground">Admin console</span>
                 </span>
               </Link>

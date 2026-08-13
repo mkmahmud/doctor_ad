@@ -8,7 +8,7 @@ services:
   # network. No `ports:` mapping, so it is not exposed to the EC2 host at all.
   # ---------------------------------------------------------------------------
   mongo:
-    image: mongo:8.0
+    image: mongo:7.0
     container_name: dt-mongo
     restart: unless-stopped
     command: ["--auth", "--bind_ip_all"]
@@ -114,9 +114,17 @@ services:
     depends_on:
       - api
       - web
-    # Picks up renewed certificates without a restart.
+    # The image's entrypoint renders /etc/nginx/templates ONLY when its first
+    # argument is `nginx`. Overriding `command` with a shell silently skips
+    # that step, and nginx then comes up on the stock "welcome to nginx" vhost:
+    # no TLS, no /api proxy, no ACME challenge — so certificate issuance fails
+    # too. Invoking the entrypoint explicitly (`nginx -v` renders the template,
+    # prints the version and exits) restores it, then the reload loop for
+    # renewed certificates and nginx itself start as before.
     command: >
-      /bin/sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g 'daemon off;'"
+      /bin/sh -ec "/docker-entrypoint.sh nginx -v;
+      while :; do sleep 6h & wait $${!}; nginx -s reload; done &
+      exec nginx -g 'daemon off;'"
     networks:
       - internal
     logging: *default-logging

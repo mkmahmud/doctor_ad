@@ -1,9 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,18 +17,42 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useCreateDoctor } from "@/hooks/use-doctors";
 import { isApiError } from "@/lib/api-error";
+import { SPECIALIZATIONS } from "@/lib/specializations";
 import { notify } from "@/lib/toast";
 import { createDoctorSchema, type CreateDoctorInput } from "@/validators/doctor";
 
-const FIELDS = [
-  { name: "name", label: "Name", placeholder: "Dr. Alice Nowak", type: "text" },
-  { name: "specialization", label: "Specialization", placeholder: "Cardiology", type: "text" },
-  { name: "hospital", label: "Hospital", placeholder: "Square Hospital", type: "text" },
-  { name: "phone", label: "Phone", placeholder: "+8801711000000", type: "tel" },
-  { name: "email", label: "Email", placeholder: "alice@hospital.example", type: "email" },
-] as const satisfies readonly { name: keyof CreateDoctorInput; label: string; placeholder: string; type: string }[];
+/**
+ * The form, in reading order. Specialization is the one picker — the values
+ * are a known set, so typing them by hand only invites near-duplicates that
+ * the exact-match filter would then treat as different specialities.
+ */
+type DoctorField =
+  | { name: keyof CreateDoctorInput; label: string; kind: "select"; wide?: boolean }
+  | {
+      name: keyof CreateDoctorInput;
+      label: string;
+      kind: "input";
+      placeholder: string;
+      type: string;
+      wide?: boolean;
+    };
+
+const FIELDS: readonly DoctorField[] = [
+  { name: "name", label: "Name", kind: "input", placeholder: "Dr. Alice Nowak", type: "text", wide: true },
+  { name: "specialization", label: "Specialization", kind: "select" },
+  { name: "hospital", label: "Hospital", kind: "input", placeholder: "Square Hospital", type: "text" },
+  { name: "phone", label: "Phone", kind: "input", placeholder: "+8801711000000", type: "tel" },
+  { name: "email", label: "Email", kind: "input", placeholder: "alice@hospital.example", type: "email" },
+];
 
 const EMPTY_FORM: CreateDoctorInput = {
   name: "",
@@ -39,7 +63,7 @@ const EMPTY_FORM: CreateDoctorInput = {
 };
 
 const isFormField = (field: string): field is keyof CreateDoctorInput =>
-  FIELDS.some((entry) => entry.name === field);
+  field in EMPTY_FORM;
 
 export function AddDoctorDialog() {
   const [open, setOpen] = useState(false);
@@ -106,17 +130,47 @@ export function AddDoctorDialog() {
               <Field
                 key={entry.name}
                 data-invalid={Boolean(error)}
-                className={entry.name === "name" ? "sm:col-span-2" : undefined}
+                className={entry.wide ? "sm:col-span-2" : undefined}
               >
                 <FieldLabel htmlFor={entry.name}>{entry.label}</FieldLabel>
-                <Input
-                  id={entry.name}
-                  type={entry.type}
-                  placeholder={entry.placeholder}
-                  disabled={isSubmitting}
-                  aria-invalid={Boolean(error)}
-                  {...form.register(entry.name)}
-                />
+
+                {entry.kind === "select" ? (
+                  <Controller
+                    control={form.control}
+                    name={entry.name}
+                    render={({ field }) => (
+                      // "" rather than undefined: Radix reads undefined as
+                      // uncontrolled, so the field would flip modes on the
+                      // first selection. An empty value shows the placeholder.
+                      <Select
+                        value={field.value ?? ""}
+                        onValueChange={field.onChange}
+                        disabled={isSubmitting}
+                      >
+                        <SelectTrigger id={entry.name} aria-invalid={Boolean(error)}>
+                          <SelectValue placeholder="Select a specialization" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SPECIALIZATIONS.map((specialization) => (
+                            <SelectItem key={specialization} value={specialization}>
+                              {specialization}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                ) : (
+                  <Input
+                    id={entry.name}
+                    type={entry.type}
+                    placeholder={entry.placeholder}
+                    disabled={isSubmitting}
+                    aria-invalid={Boolean(error)}
+                    {...form.register(entry.name)}
+                  />
+                )}
+
                 <FieldError errors={[error]} />
               </Field>
             );
@@ -132,15 +186,15 @@ export function AddDoctorDialog() {
           >
             Cancel
           </Button>
-          <Button type="submit" form="add-doctor" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <>
-                <Loader className="animate-spin" />
-                Adding…
-              </>
-            ) : (
-              "Add doctor"
-            )}
+          {/* Pending state is the button pulsing, not a spinner inside it —
+              the same idle animation the skeletons use. */}
+          <Button
+            type="submit"
+            form="add-doctor"
+            disabled={isSubmitting}
+            className={isSubmitting ? "animate-pulse" : undefined}
+          >
+            {isSubmitting ? "Adding…" : "Add doctor"}
           </Button>
         </DialogFooter>
       </DialogContent>

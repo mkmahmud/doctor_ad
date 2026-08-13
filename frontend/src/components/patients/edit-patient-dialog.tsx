@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import {
@@ -149,15 +148,14 @@ function EditPatientForm({ patient, onOpenChange }: { patient: Patient; onOpenCh
         >
           Cancel
         </Button>
-        <Button type="submit" form="edit-patient" disabled={isSubmitting}>
-          {isSubmitting ? (
-            <>
-              <Loader className="animate-spin" />
-              Saving…
-            </>
-          ) : (
-            "Save changes"
-          )}
+        {/* Pending state is the button pulsing, not a spinner inside it. */}
+        <Button
+          type="submit"
+          form="edit-patient"
+          disabled={isSubmitting}
+          className={isSubmitting ? "animate-pulse" : undefined}
+        >
+          {isSubmitting ? "Saving…" : "Save changes"}
         </Button>
       </DialogFooter>
     </>

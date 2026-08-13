@@ -1,22 +1,15 @@
-# ---------------------------------------------------------------------------
-# Rendered by the nginx image's entrypoint: every ${VAR} that exists in the
-# container environment is substituted, and the result is written to
-# /etc/nginx/conf.d/default.conf at start-up. Nginx's own runtime variables
-# ($host, $remote_addr, ...) are left alone because no env var shares a name
-# with them.
-#
-# The name matters: rendering as default.conf overwrites the stock vhost that
-# ships in the image, so no leftover "welcome to nginx" server remains.
-# ---------------------------------------------------------------------------
-
-# Docker's embedded DNS, re-resolved every 10s. Without this nginx would pin
-# a container IP at start-up and keep proxying to it after `compose up -d`
-# recreates the api/web container with a new address.
+# LOAD-BEARING — do not remove. Every proxy_pass below goes through a variable
+# (`set $api_upstream ...`), which makes nginx resolve the hostname per request
+# instead of once at start-up. That is what lets `compose up -d` recreate the
+# api/web container with a new IP without nginx pinning the old one — but a
+# variable proxy_pass has no resolver of its own, so without this line every
+# proxied request fails with "no resolver defined to resolve api" and the
+# browser gets 502 Bad Gateway. 127.0.0.11 is Docker's embedded DNS server.
 resolver 127.0.0.11 valid=10s ipv6=off;
 
 server {
-    listen 80;
-    listen [::]:80;
+    listen 80 default_server;
+    listen [::]:80 default_server;
     server_name ${DOMAIN} www.${DOMAIN};
 
     # Must stay on plain HTTP: this is how Let's Encrypt validates the domain,

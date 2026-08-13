@@ -6,8 +6,28 @@ const compactFormatter = new Intl.NumberFormat("en", {
   maximumFractionDigits: 1,
 });
 
+const rateFormatter = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const percentFormatter = new Intl.NumberFormat("en", {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
 /** Thousands-separated. Used for axis ticks and tooltip values. */
 export const formatCount = (value: number): string => decimalFormatter.format(value);
+
+/**
+ * An average, always to one decimal — "4.0" rather than "4". A rate that
+ * sometimes shows a decimal and sometimes does not reads as a count, and a
+ * count is exactly what this figure is not.
+ */
+export const formatRate = (value: number): string => rateFormatter.format(value);
+
+/** Share of a total, from a 0–1 fraction. */
+export const formatPercent = (value: number): string => percentFormatter.format(value);
 
 /** Compact above 10k, so a stat tile never wraps: 9,812 → 9,812; 12,400 → 12.4K. */
 export const formatCompact = (value: number): string =>

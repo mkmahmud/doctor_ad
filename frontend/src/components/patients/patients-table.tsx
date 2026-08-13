@@ -1,16 +1,18 @@
 "use client";
 
-import { memo, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatCount } from "@/lib/format";
 import { getPatientDoctorName, type Patient } from "@/types/patient";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
@@ -24,6 +26,8 @@ interface Props {
   /** Off inside a doctor's own view, where the doctor is already the context. */
   showDoctor?: boolean;
   showAdded?: boolean;
+  /** Row count across every page — the footer reads the page against it. */
+  total?: number;
   renderActions: (patient: Patient) => ReactNode;
 }
 
@@ -46,8 +50,14 @@ export const PatientsTable = memo(function PatientsTable({
   patients,
   showDoctor = false,
   showAdded = false,
+  total,
   renderActions,
 }: Props) {
+  const conditionCount = useMemo(
+    () => new Set(patients.map((patient) => patient.condition)).size,
+    [patients],
+  );
+
   return (
     <Table>
       <TableHeader>
@@ -107,6 +117,27 @@ export const PatientsTable = memo(function PatientsTable({
           </TableRow>
         ))}
       </TableBody>
+
+      {/* Footer summarises the page in the same frame as the rows. */}
+      <TableFooter>
+        <TableRow>
+          <TableCell colSpan={6} className="py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-normal text-muted-foreground">
+              <span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {formatCount(patients.length)}
+                </span>{" "}
+                {patients.length === 1 ? "patient" : "patients"} on this page
+                {total !== undefined ? ` · ${formatCount(total)} in total` : ""}
+              </span>
+              <span className="tabular-nums">
+                {formatCount(conditionCount)}{" "}
+                {conditionCount === 1 ? "condition" : "conditions"} here
+              </span>
+            </div>
+          </TableCell>
+        </TableRow>
+      </TableFooter>
     </Table>
   );
 });

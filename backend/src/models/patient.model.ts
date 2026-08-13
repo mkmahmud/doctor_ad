@@ -84,7 +84,8 @@ const patientSchema = new Schema<IPatient, PatientModel>(
 
 patientSchema.index({ doctorId: 1, createdAt: -1, _id: -1 });
 
-patientSchema.index({ name: 'text' }, { name: 'patient_search_text' }); // `?search=`
+// No text index — `?search=` is a substring match; see doctor.model.ts.
+// Existing databases: db.patients.dropIndex('patient_search_text')
 patientSchema.index({ condition: 1, createdAt: -1, _id: -1 }); // condition filter, newest first
 patientSchema.index({ createdAt: -1, _id: -1 }); // list sort, date range, dashboard time series
 

@@ -1,7 +1,5 @@
 "use client";
 
-import { Loader } from "lucide-react";
-
 import {
   AlertDialog,
   AlertDialogAction,
@@ -71,15 +69,13 @@ export function DeletePatientDialog({ patient, doctorId, onOpenChange }: Props) 
 
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={isPending} onClick={handleConfirm}>
-            {isPending ? (
-              <>
-                <Loader className="animate-spin" />
-                Deleting…
-              </>
-            ) : (
-              "Delete patient"
-            )}
+          <AlertDialogAction
+            variant="destructive"
+            disabled={isPending}
+            onClick={handleConfirm}
+            className={isPending ? "animate-pulse" : undefined}
+          >
+            {isPending ? "Deleting…" : "Delete patient"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

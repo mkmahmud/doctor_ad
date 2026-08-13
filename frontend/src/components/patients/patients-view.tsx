@@ -18,6 +18,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DataPagination } from "@/components/ui/data-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
+import { FiltersCard } from "@/components/ui/filters-card";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
 import { useListFilters } from "@/hooks/use-list-filters";
 import { useDoctors } from "@/hooks/use-doctors";
@@ -143,6 +144,7 @@ export function PatientsView() {
           patients={data.items}
           showDoctor
           showAdded
+          total={data.meta.total}
           renderActions={renderActions}
         />
         <DataPagination
@@ -161,13 +163,16 @@ export function PatientsView() {
     <>
       <PageHeader title="Patients" description="Patients and the doctors they see." />
 
-      <PatientsFilters
-        filters={filters}
-        doctors={doctorsQuery.data?.items ?? []}
-        doctorsLoading={doctorsQuery.isPending}
-        onChange={setFilters}
-        onReset={reset}
-      />
+      {/* Same card component as the doctors screen, so the two toolbars are
+          the same surface rather than two that have to be kept in step. */}
+      <FiltersCard>
+        <PatientsFilters
+          filters={filters}
+          doctors={doctorsQuery.data?.items ?? []}
+          onChange={setFilters}
+          onReset={reset}
+        />
+      </FiltersCard>
 
       <Card>
         {/* The previous page stays on screen while the next one loads, so

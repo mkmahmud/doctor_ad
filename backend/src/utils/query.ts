@@ -45,3 +45,35 @@ export const buildPagination = (page: number, limit: number) => ({
   skip: (page - 1) * limit,
   limit,
 });
+
+/** Everything RegExp treats as syntax, so a typed "(" cannot break the query. */
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A type-ahead `?search=` filter: case-insensitive, matching anywhere in any
+ * of the given fields, so "ali" finds "Dr. Alice Nowak" on the third keystroke.
+ *
+ * This deliberately replaces MongoDB's `$text` operator. A text index tokenises
+ * into whole words, so it only ever answers "does this record contain the word
+ * you typed" — the full name, or nothing. Prefix-anchoring the regex instead
+ * (`^ali`) would keep an index in play but stop matching surnames, which is the
+ * half people search by most.
+ *
+ * The trade is that an unanchored regex cannot use a B-tree index, so this is a
+ * scan over the filtered set. That is fine at a roster's scale; if the
+ * collections ever reach the point where it is not, the replacement is Atlas
+ * Search or an n-gram index, not a return to `$text`.
+ */
+export type SearchFilter = { $or: Record<string, RegExp>[] };
+
+export const buildSearchFilter = (
+  search: string | undefined,
+  fields: readonly string[],
+): SearchFilter | undefined => {
+  const term = search?.trim();
+  if (!term) return undefined;
+
+  const pattern = new RegExp(escapeRegex(term), 'i');
+
+  return { $or: fields.map((field) => ({ [field]: pattern })) };
+};

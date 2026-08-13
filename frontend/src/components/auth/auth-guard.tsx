@@ -1,10 +1,10 @@
 "use client";
 
-import { Loader } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/ui/error-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/hooks/use-auth";
 import { DASHBOARD_ROUTE, LOGIN_ROUTE } from "@/lib/constants";
 
@@ -19,15 +19,58 @@ import { DASHBOARD_ROUTE, LOGIN_ROUTE } from "@/lib/constants";
  * catches a cookie that exists but has expired.
  */
 
+/**
+ * The wait is the app's own shape in skeleton form — sidebar, top bar, header
+ * and card grid — so the session check reads as the page arriving rather than
+ * as a blank screen with a spinner on it. The label is screen-reader only:
+ * the layout already says what is coming.
+ */
 function AuthPending({ label }: { label: string }) {
   return (
-    <div
-      className="flex min-h-svh flex-col items-center justify-center gap-3"
-      role="status"
-      aria-live="polite"
-    >
-      <Loader className="size-5 animate-spin text-muted-foreground" />
-      <p className="text-sm text-muted-foreground">{label}</p>
+    <div className="flex min-h-svh" role="status" aria-live="polite">
+      <span className="sr-only">{label}</span>
+
+      <aside className="hidden w-[18.5rem] shrink-0 flex-col gap-6 border-r bg-sidebar p-3 md:flex">
+        <div className="flex items-center gap-3 border-b pb-4">
+          <Skeleton className="size-10 rounded" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-10 w-full" />
+          ))}
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
+          <Skeleton className="size-9" />
+          <Skeleton className="h-4 w-32" />
+          <div className="ml-auto flex items-center gap-2">
+            <Skeleton className="size-9" />
+            <Skeleton className="size-9 rounded-full" />
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-48" />
+            <Skeleton className="h-4 w-72" />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-28 w-full" />
+            ))}
+          </div>
+
+          <Skeleton className="h-72 w-full" />
+        </div>
+      </div>
     </div>
   );
 }

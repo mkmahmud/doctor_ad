@@ -96,7 +96,7 @@ function PatientsPanel({ doctor }: PanelProps) {
         <EmptyState
           icon={UserRoundSearch}
           title="No patients match this search"
-          description="Search matches patient names by whole word."
+          description="Search matches any part of a patient name."
           action={
             <Button variant="outline" size="sm" onClick={reset}>
               Clear search
@@ -117,6 +117,7 @@ function PatientsPanel({ doctor }: PanelProps) {
         {/* The doctor is the context here, so its column stays off. */}
         <PatientsTable
           patients={data.items}
+          total={data.meta.total}
           renderActions={(patient) => (
             <Button
               variant="ghost"

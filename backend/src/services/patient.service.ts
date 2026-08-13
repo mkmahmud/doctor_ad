@@ -3,14 +3,26 @@ import type { FilterQuery } from 'mongoose';
 import { Doctor } from '../models/doctor.model';
 import { Patient, type IPatient } from '../models/patient.model';
 import { ApiError } from '../utils/ApiError';
-import { buildDateRange, buildPagination, buildSort } from '../utils/query';
+import { buildDateRange, buildPagination, buildSearchFilter, buildSort } from '../utils/query';
 import type { PaginatedResult } from '../types/common';
 import type { ListPatientsQuery, UpdatePatientInput } from '../validators/patient.validator';
+
+/**
+ * `?search=` matches part of a patient's name, as it is typed. Condition has
+ * its own exact filter, so folding it in here would make the two controls
+ * disagree about what "condition" means.
+ *
+ * Shared with the per-doctor patient list so the same box behaves the same way
+ * on both screens.
+ */
+export const PATIENT_SEARCH_FIELDS = ['name'] as const;
 
 const buildPatientFilter = (query: ListPatientsQuery): FilterQuery<IPatient> => {
   const filter: FilterQuery<IPatient> = {};
 
-  if (query.search) filter.$text = { $search: query.search };
+  const search = buildSearchFilter(query.search, PATIENT_SEARCH_FIELDS);
+  if (search) Object.assign(filter, search);
+
   if (query.condition) filter.condition = query.condition;
   if (query.doctorId) filter.doctorId = query.doctorId;
   if (query.gender) filter.gender = query.gender;

@@ -31,12 +31,12 @@ export function AppHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-5">
       <SidebarTrigger className="-ml-1" />
 
-      <span className="truncate text-sm font-medium">{current?.title ?? "Doctor Tracker"}</span>
+      <span className="truncate text-base font-semibold">{current?.title ?? "Doctor Tracker"}</span>
 
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex items-center gap-1.5">
         <ThemeToggle />
         <UserMenu
           user={user ? { name: user.name, email: user.email } : undefined}
