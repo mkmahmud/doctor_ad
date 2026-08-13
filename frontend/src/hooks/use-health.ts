@@ -2,15 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { getHealth, healthKeys } from "@/services/health.service";
+import { queryKeys } from "@/lib/query-keys";
+import { getHealth } from "@/services/health.service";
 
-/**
- * Reference example for this folder: a hook wraps one service call and owns
- * its query key and caching policy. Feature hooks follow the same shape.
- */
+/** Liveness of the API, used by the status badge. */
 export function useHealth() {
   return useQuery({
-    queryKey: healthKeys.all,
+    queryKey: queryKeys.health.all,
     queryFn: ({ signal }) => getHealth(signal),
     staleTime: 30_000,
     retry: false,

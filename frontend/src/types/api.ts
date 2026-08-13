@@ -39,5 +39,18 @@ export interface PaginatedResult<T> {
 /** Query params every paginated list endpoint accepts. */
 export interface PaginationParams {
   page?: number;
+  /** Capped at 100 by the backend. */
   limit?: number;
+}
+
+export type SortOrder = "asc" | "desc";
+
+/**
+ * Filters on `createdAt`. Both bounds are optional and are sent as ISO
+ * strings; a `to` at exact UTC midnight is widened to the end of that day by
+ * the backend, so a single-day range works as expected.
+ */
+export interface DateRangeParams {
+  from?: string | Date;
+  to?: string | Date;
 }
