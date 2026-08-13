@@ -82,14 +82,10 @@ const patientSchema = new Schema<IPatient, PatientModel>(
  * Indexes — see doctor.model.ts for the ESR rationale.
  * ------------------------------------------------------------------------- */
 
-// The hottest query in the app: "this doctor's patients, newest first",
-// paginated. Its leftmost prefix also serves every lookup by doctorId alone,
-// which is why no standalone { doctorId: 1 } index exists — it would be pure
-// write cost for zero additional coverage.
-patientSchema.index({ doctorId: 1, createdAt: -1 });
+patientSchema.index({ doctorId: 1, createdAt: -1, _id: -1 });
 
 patientSchema.index({ name: 'text' }, { name: 'patient_search_text' }); // `?search=`
-patientSchema.index({ condition: 1, createdAt: -1 }); // condition filter, newest first
-patientSchema.index({ createdAt: -1 }); // list sort, date range, dashboard time series
+patientSchema.index({ condition: 1, createdAt: -1, _id: -1 }); // condition filter, newest first
+patientSchema.index({ createdAt: -1, _id: -1 }); // list sort, date range, dashboard time series
 
 export const Patient = model<IPatient, PatientModel>('Patient', patientSchema);

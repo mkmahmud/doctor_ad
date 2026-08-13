@@ -1,36 +1,99 @@
+import type { FilterQuery } from 'mongoose';
+
+import { Doctor } from '../models/doctor.model';
+import { Patient, type IPatient } from '../models/patient.model';
 import { ApiError } from '../utils/ApiError';
-import type { PatientDocument } from '../models/patient.model';
+import { buildDateRange, buildPagination, buildSort } from '../utils/query';
 import type { PaginatedResult } from '../types/common';
+import type { ListPatientsQuery, UpdatePatientInput } from '../validators/patient.validator';
 
-/* ---------------------------------------------------------------------------
- * Patient module — structure only. See doctor.service.ts for the convention.
- * ------------------------------------------------------------------------- */
+const buildPatientFilter = (query: ListPatientsQuery): FilterQuery<IPatient> => {
+  const filter: FilterQuery<IPatient> = {};
 
-export interface ListPatientsOptions {
-  page: number;
-  limit: number;
-  search?: string;
-  condition?: string;
-  doctorId?: string;
-  from?: Date;
-  to?: Date;
-}
+  if (query.search) filter.$text = { $search: query.search };
+  if (query.condition) filter.condition = query.condition;
+  if (query.doctorId) filter.doctorId = query.doctorId;
+  if (query.gender) filter.gender = query.gender;
 
-/** Index: patient_search_text / { condition: 1, createdAt: -1 } / { createdAt: -1 } */
-export const listPatients = async (
-  _options: ListPatientsOptions,
-): Promise<PaginatedResult<PatientDocument>> => {
-  throw ApiError.notImplemented('Patient listing is not implemented yet');
+  if (query.minAge !== undefined || query.maxAge !== undefined) {
+    filter.age = {};
+    if (query.minAge !== undefined) filter.age.$gte = query.minAge;
+    if (query.maxAge !== undefined) filter.age.$lte = query.maxAge;
+  }
+
+  const createdAt = buildDateRange(query.from, query.to);
+  if (createdAt) filter.createdAt = createdAt;
+
+  return filter;
 };
 
-export const getPatientById = async (_id: string): Promise<PatientDocument> => {
-  throw ApiError.notImplemented('Patient lookup is not implemented yet');
+/**
+ * The doctor is populated with only `name` and `specialization`. The patients
+ * table shows the doctor's name, and projecting the two fields it needs keeps
+ * the join payload small instead of pulling whole doctor documents.
+ */
+const DOCTOR_PROJECTION = 'name specialization';
+
+export const listPatients = async (query: ListPatientsQuery): Promise<PaginatedResult<unknown>> => {
+  const filter = buildPatientFilter(query);
+  const { skip, limit } = buildPagination(query.page, query.limit);
+
+  const [items, total] = await Promise.all([
+    Patient.find(filter)
+      .populate('doctorId', DOCTOR_PROJECTION)
+      .sort(buildSort(query.sortBy, query.sortOrder))
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Patient.countDocuments(filter),
+  ]);
+
+  return { items, total, page: query.page, limit: query.limit };
 };
 
-export const updatePatient = async (_id: string, _input: unknown): Promise<PatientDocument> => {
-  throw ApiError.notImplemented('Patient update is not implemented yet');
+export const getPatientById = async (id: string) => {
+  const patient = await Patient.findById(id).populate('doctorId', DOCTOR_PROJECTION).lean();
+
+  if (!patient) {
+    throw ApiError.notFound('Patient not found');
+  }
+
+  return patient;
 };
 
-export const deletePatient = async (_id: string): Promise<void> => {
-  throw ApiError.notImplemented('Patient deletion is not implemented yet');
+/**
+ * MongoDB does not enforce foreign keys, so a reassignment to an unknown
+ * doctor is checked here rather than being allowed to write an orphan.
+ */
+export const updatePatient = async (id: string, input: UpdatePatientInput) => {
+  if (input.doctorId) {
+    const doctorExists = await Doctor.exists({ _id: input.doctorId });
+
+    if (!doctorExists) {
+      throw ApiError.unprocessable('Cannot reassign patient', [
+        { field: 'doctorId', message: 'Doctor not found' },
+      ]);
+    }
+  }
+
+  const patient = await Patient.findByIdAndUpdate(id, input, {
+    new: true,
+    runValidators: true,
+  })
+    .populate('doctorId', DOCTOR_PROJECTION)
+    .lean();
+
+  if (!patient) {
+    throw ApiError.notFound('Patient not found');
+  }
+
+  return patient;
+};
+
+export const deletePatient = async (id: string): Promise<void> => {
+  const result = await Patient.deleteOne({ _id: id });
+
+  if (result.deletedCount === 0) {
+    throw ApiError.notFound('Patient not found');
+  }
 };

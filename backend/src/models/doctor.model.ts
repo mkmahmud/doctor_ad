@@ -58,10 +58,7 @@ const doctorSchema = new Schema<IDoctor, DoctorModel>(
 
 /* ---------------------------------------------------------------------------
  * Indexes — one per query the spec requires, nothing speculative.
- *
- * Compounds follow ESR (Equality → Sort → Range): the filtered field leads and
- * the sort field trails, so a filtered + sorted + paginated list is served
- * straight from the index with no in-memory SORT stage.
+  
  * ------------------------------------------------------------------------- */
 
 // `?search=` across name and specialization. MongoDB permits only one text
@@ -71,8 +68,9 @@ doctorSchema.index(
   { name: 'doctor_search_text', weights: { name: 3, specialization: 1 } },
 );
 
-doctorSchema.index({ hospital: 1, createdAt: -1 }); // hospital filter, newest first
-doctorSchema.index({ specialization: 1, createdAt: -1 }); // specialization filter, newest first
-doctorSchema.index({ createdAt: -1 }); // default list sort + date-range filter
+
+doctorSchema.index({ hospital: 1, createdAt: -1, _id: -1 }); // hospital filter, newest first
+doctorSchema.index({ specialization: 1, createdAt: -1, _id: -1 }); // specialization filter
+doctorSchema.index({ createdAt: -1, _id: -1 }); // default list sort + date-range filter
 
 export const Doctor = model<IDoctor, DoctorModel>('Doctor', doctorSchema);

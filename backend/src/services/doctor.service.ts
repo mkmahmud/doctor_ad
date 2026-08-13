@@ -1,71 +1,164 @@
+import type { FilterQuery } from 'mongoose';
+
+import { Doctor, type IDoctor } from '../models/doctor.model';
+import { Patient, type IPatient } from '../models/patient.model';
 import { ApiError } from '../utils/ApiError';
-import type { DoctorDocument } from '../models/doctor.model';
-import type { PatientDocument } from '../models/patient.model';
+import { buildDateRange, buildPagination, buildSort } from '../utils/query';
 import type { PaginatedResult } from '../types/common';
+import type { CreateDoctorInput, ListDoctorsQuery, UpdateDoctorInput } from '../validators/doctor.validator';
+import type { CreatePatientInput, DoctorPatientsQuery } from '../validators/patient.validator';
 
-/* ---------------------------------------------------------------------------
- * Doctor module — structure only.
+const buildDoctorFilter = (query: ListDoctorsQuery): FilterQuery<IDoctor> => {
+  const filter: FilterQuery<IDoctor> = {};
+
+  if (query.search) filter.$text = { $search: query.search };
+  if (query.specialization) filter.specialization = query.specialization;
+  if (query.hospital) filter.hospital = query.hospital;
+
+  const createdAt = buildDateRange(query.from, query.to);
+  if (createdAt) filter.createdAt = createdAt;
+
+  return filter;
+};
+
+/**
+ * The page and the count run concurrently — they are independent reads, so
+ * awaiting them in sequence would double the latency for no reason.
  *
- * The models, indexes, auth guards, validation pipeline, and error handling
- * these will run on are all in place. Each function below is the seam where
- * the query goes; the index each one is expected to use is noted so the
- * implementation can be checked against the plan with `.explain()`.
+ * `.lean()` skips Mongoose document hydration. Nothing downstream calls a
+ * document method, so hydrating every row would be wasted work.
+ */
+export const listDoctors = async (query: ListDoctorsQuery): Promise<PaginatedResult<unknown>> => {
+  const filter = buildDoctorFilter(query);
+  const { skip, limit } = buildPagination(query.page, query.limit);
+
+  const [items, total] = await Promise.all([
+    Doctor.find(filter)
+      .sort(buildSort(query.sortBy, query.sortOrder))
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Doctor.countDocuments(filter),
+  ]);
+
+  return { items, total, page: query.page, limit: query.limit };
+};
+
+/** Includes the patient count, which the UI needs to explain a refused delete. */
+export const getDoctorById = async (id: string) => {
+  const [doctor, patientCount] = await Promise.all([
+    Doctor.findById(id).lean(),
+    Patient.countDocuments({ doctorId: id }),
+  ]);
+
+  if (!doctor) {
+    throw ApiError.notFound('Doctor not found');
+  }
+
+  return { ...doctor, patientCount };
+};
+
+/** A duplicate email surfaces as a 409 from the unique index, via the error handler. */
+export const createDoctor = async (input: CreateDoctorInput) => {
+  const doctor = await Doctor.create(input);
+  return doctor.toObject();
+};
+
+export const updateDoctor = async (id: string, input: UpdateDoctorInput) => {
+  const doctor = await Doctor.findByIdAndUpdate(id, input, {
+    new: true,
+    runValidators: true,
+  }).lean();
+
+  if (!doctor) {
+    throw ApiError.notFound('Doctor not found');
+  }
+
+  return doctor;
+};
+
+/**
+ * Refused while the doctor still has patients.
  *
- * See docs/DATABASE.md §6 for the full query-pattern map.
- * ------------------------------------------------------------------------- */
+ * Cascading would delete records the admin never asked to remove, and
+ * reassigning needs a target the spec does not define. Refusing is the only
+ * option with no silent data loss, and it is recoverable — reassign or delete
+ * the patients first.
+ */
+export const deleteDoctor = async (id: string): Promise<void> => {
+  const doctor = await Doctor.findById(id).select('_id').lean();
 
-export interface ListDoctorsOptions {
-  page: number;
-  limit: number;
-  search?: string;
-  specialization?: string;
-  hospital?: string;
-  from?: Date;
-  to?: Date;
-}
+  if (!doctor) {
+    throw ApiError.notFound('Doctor not found');
+  }
 
-/** Index: doctor_search_text / { hospital | specialization: 1, createdAt: -1 } */
-export const listDoctors = async (
-  _options: ListDoctorsOptions,
-): Promise<PaginatedResult<DoctorDocument>> => {
-  throw ApiError.notImplemented('Doctor listing is not implemented yet');
+  const patientCount = await Patient.countDocuments({ doctorId: id });
+
+  if (patientCount > 0) {
+    throw ApiError.conflict(
+      `Cannot delete this doctor: ${patientCount} patient${patientCount === 1 ? ' is' : 's are'} still assigned. Reassign or delete them first.`,
+    );
+  }
+
+  await Doctor.deleteOne({ _id: id });
 };
 
-export const getDoctorById = async (_id: string): Promise<DoctorDocument> => {
-  throw ApiError.notImplemented('Doctor lookup is not implemented yet');
-};
+const assertDoctorExists = async (doctorId: string): Promise<void> => {
+  const exists = await Doctor.exists({ _id: doctorId });
 
-export const createDoctor = async (_input: unknown): Promise<DoctorDocument> => {
-  throw ApiError.notImplemented('Doctor creation is not implemented yet');
-};
-
-export const updateDoctor = async (_id: string, _input: unknown): Promise<DoctorDocument> => {
-  throw ApiError.notImplemented('Doctor update is not implemented yet');
-};
-
-/** Must refuse (409) when the doctor still has patients — see docs/DATABASE.md §5. */
-export const deleteDoctor = async (_id: string): Promise<void> => {
-  throw ApiError.notImplemented('Doctor deletion is not implemented yet');
+  if (!exists) {
+    throw ApiError.notFound('Doctor not found');
+  }
 };
 
 /** Index: { doctorId: 1, createdAt: -1 } */
 export const listDoctorPatients = async (
-  _doctorId: string,
-  _options: { page: number; limit: number },
-): Promise<PaginatedResult<PatientDocument>> => {
-  throw ApiError.notImplemented('Doctor patient listing is not implemented yet');
+  doctorId: string,
+  query: DoctorPatientsQuery,
+): Promise<PaginatedResult<unknown>> => {
+  await assertDoctorExists(doctorId);
+
+  const filter: FilterQuery<IPatient> = { doctorId };
+
+  if (query.search) filter.$text = { $search: query.search };
+  if (query.condition) filter.condition = query.condition;
+
+  const createdAt = buildDateRange(query.from, query.to);
+  if (createdAt) filter.createdAt = createdAt;
+
+  const { skip, limit } = buildPagination(query.page, query.limit);
+
+  const [items, total] = await Promise.all([
+    Patient.find(filter)
+      .sort(buildSort(query.sortBy, query.sortOrder))
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Patient.countDocuments(filter),
+  ]);
+
+  return { items, total, page: query.page, limit: query.limit };
 };
 
-export const addDoctorPatient = async (
-  _doctorId: string,
-  _input: unknown,
-): Promise<PatientDocument> => {
-  throw ApiError.notImplemented('Adding a patient is not implemented yet');
+export const addDoctorPatient = async (doctorId: string, input: CreatePatientInput) => {
+  await assertDoctorExists(doctorId);
+
+  const patient = await Patient.create({ ...input, doctorId });
+  return patient.toObject();
 };
 
-export const removeDoctorPatient = async (
-  _doctorId: string,
-  _patientId: string,
-): Promise<void> => {
-  throw ApiError.notImplemented('Removing a patient is not implemented yet');
+/**
+ * Scoped to the doctor in the URL, so a patient id belonging to a different
+ * doctor is a 404 rather than a cross-doctor delete.
+ *
+ * A patient cannot exist without a doctor, so removing one from a doctor's
+ * list deletes the record — there is no unlinked state to fall back to.
+ */
+export const removeDoctorPatient = async (doctorId: string, patientId: string): Promise<void> => {
+  const result = await Patient.deleteOne({ _id: patientId, doctorId });
+
+  if (result.deletedCount === 0) {
+    await assertDoctorExists(doctorId);
+    throw ApiError.notFound('Patient not found for this doctor');
+  }
 };
