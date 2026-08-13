@@ -1,0 +1,11 @@
+# These files are executed inside Linux containers or on the EC2 host. If git
+# checks them out with CRLF endings on Windows, the shebang line breaks
+# ("/usr/bin/env bash^M: no such file or directory") and nginx/mongo configs
+# fail in confusing ways. Pin them to LF regardless of platform.
+*.sh            text eol=lf
+*.template      text eol=lf
+Dockerfile      text eol=lf
+.dockerignore   text eol=lf
+docker-compose.yml text eol=lf
+*.env.example   text eol=lf
+docker/**       text eol=lf

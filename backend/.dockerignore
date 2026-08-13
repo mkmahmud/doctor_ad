@@ -1,0 +1,16 @@
+node_modules
+dist
+docs
+npm-debug.log*
+*.log
+
+# Secrets never belong in a build context — the compose file injects env vars
+# at runtime instead.
+.env
+.env.*
+!.env.example
+
+.git
+.gitignore
+Dockerfile
+.dockerignore

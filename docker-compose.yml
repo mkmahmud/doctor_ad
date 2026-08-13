@@ -1,0 +1,150 @@
+# The whole stack: MongoDB, the Express API, the Next.js app, Nginx (TLS
+# termination) and Certbot. Only Nginx publishes ports to the host.
+name: doctor-tracker
+
+services:
+  # ---------------------------------------------------------------------------
+  # MongoDB — data lives in a named volume, reachable only on the internal
+  # network. No `ports:` mapping, so it is not exposed to the EC2 host at all.
+  # ---------------------------------------------------------------------------
+  mongo:
+    image: mongo:8.0
+    container_name: dt-mongo
+    restart: unless-stopped
+    command: ["--auth", "--bind_ip_all"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB_NAME}
+      # Consumed by the init script, not by the image itself.
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      # Runs once, only when /data/db is empty (i.e. first ever start).
+      - ./docker/mongo/init:/docker-entrypoint-initdb.d:ro
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - internal
+
+  # ---------------------------------------------------------------------------
+  # Express API
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: doctor-tracker-api:latest
+    container_name: dt-api
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=${MONGO_DB_NAME}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      # CORS origin + the only site allowed to send the auth cookie.
+      CLIENT_URL: https://${DOMAIN}
+      ADMIN_NAME: ${ADMIN_NAME}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - internal
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ---------------------------------------------------------------------------
+  # Next.js
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked into the JS bundle at build time — changing it requires a
+        # rebuild, not a restart.
+        NEXT_PUBLIC_API_BASE_URL: https://${DOMAIN}/api
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Doctor Tracker}
+    image: doctor-tracker-web:latest
+    container_name: dt-web
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      - api
+    networks:
+      - internal
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Nginx — the only container with published ports
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: dt-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Substituted into the template by the image's entrypoint at start-up.
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./docker/nginx/templates:/etc/nginx/templates:ro
+      - certbot-conf:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+      - nginx-logs:/var/log/nginx
+    depends_on:
+      - api
+      - web
+    # Picks up renewed certificates without a restart.
+    command: >
+      /bin/sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g 'daemon off;'"
+    networks:
+      - internal
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Certbot — renewal loop. Issuance is a one-off `docker compose run`, see
+  # DEPLOYMENT.md step 6.
+  # ---------------------------------------------------------------------------
+  certbot:
+    image: certbot/certbot:latest
+    container_name: dt-certbot
+    restart: unless-stopped
+    volumes:
+      - certbot-conf:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    entrypoint: >
+      /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"
+    networks:
+      - internal
+    logging: *default-logging
+
+volumes:
+  mongo-data:
+  mongo-config:
+  certbot-conf:
+  certbot-www:
+  nginx-logs:
+
+networks:
+  internal:
+    driver: bridge
